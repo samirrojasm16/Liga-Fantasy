@@ -1,0 +1,16 @@
+{
+  "name": "Liga Pro 16 - Gestor",
+  "short_name": "LigaPro",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#f0f2f5",
+  "theme_color": "#1a73e8",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/5358/5358641.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

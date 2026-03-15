@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liga Pro 16 - Estadísticas Completas</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 15px; max-width: 1100px; margin: auto; }
+        h1, h2, h3 { color: #1a73e8; text-align: center; }
+        .section { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 25px; }
+        input, button, select { padding: 10px; margin: 5px; border-radius: 6px; border: 1px solid #ddd; }
+        button { cursor: pointer; background: #28a745; color: white; border: none; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #eee; padding: 10px; text-align: center; }
+        th { background: #1a73e8; color: white; }
+        .match-card { border-bottom: 2px solid #f1f1f1; padding: 15px 0; }
+        .event-log { font-size: 0.85em; background: #f9f9f9; padding: 10px; border-radius: 8px; margin-top: 10px; }
+        .hidden { display: none; }
+        .scroll-area { max-height: 500px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+        .modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 20px; box-shadow: 0 0 20px rgba(0,0,0,0.5); border-radius: 10px; z-index: 100; width: 90%; max-width: 400px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }
+    </style>
+</head>
+<body>
+
+    <h1>🏆 Liga Pro 16 - Gestión & Estadísticas</h1>
+
+    <div id="setup-section" class="section">
+        <h2>Registro de Equipos y Plantillas</h2>
+        <div id="team-input-area">
+            <input type="text" id="team-name" placeholder="Nombre del equipo">
+            <button onclick="addTeam()">Agregar Equipo</button>
+        </div>
+        <div id="player-setup" class="hidden">
+            <h3 id="current-team-naming">Jugadores de: </h3>
+            <div id="player-inputs"></div>
+            <button onclick="savePlayers()" style="width: 100%;">Guardar Plantilla</button>
+        </div>
+        <ul id="team-list" style="column-count: 2;"></ul>
+        <button id="btn-draw" class="hidden" onclick="generateLeague()" style="background: #1a73e8; width: 100%;">Generar 120 Partidos</button>
+    </div>
+
+    <div id="action-bar" class="section hidden" style="text-align: center;">
+        <button onclick="undoLastAction()" style="background: #f39c12;">↩️ Deshacer Última Acción</button>
+    </div>
+
+    <div id="table-section" class="section hidden">
+        <h2>Clasificación General</h2>
+        <table id="league-table">
+            <thead><tr><th>Pos</th><th>Equipo</th><th>PJ</th><th>Pts</th><th>GF</th><th>GC</th><th>DG</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        
+        <h2 style="margin-top: 40px;">📊 Estadísticas Individuales</h2>
+        <div class="stats-grid">
+            <div>
+                <h3>⚽ Máximos Goleadores</h3>
+                <table id="top-scorers"><thead><tr><th>Jugador</th><th>Equipo</th><th>Goles</th></tr></thead><tbody></tbody></table>
+            </div>
+            <div>
+                <h3>🟨 Disciplina (Tarjetas)</h3>
+                <table id="top-cards"><thead><tr><th>Jugador</th><th>A</th><th>R</th></tr></thead><tbody></tbody></table>
+            </div>
+        </div>
+    </div>
+
+    <div id="matches-section" class="section hidden">
+        <h2>Calendario e Historial</h2>
+        <div class="scroll-area" id="matches-container"></div>
+        <button onclick="resetData()" style="background: #dc3545; width: 100%; margin-top: 20px;">Reiniciar Todo</button>
+    </div>
+
+    <div id="event-modal" class="modal hidden">
+        <h3 id="modal-title">Registrar Evento</h3>
+        <select id="select-team" onchange="loadPlayersToSelect()"></select>
+        <select id="select-player"></select>
+        <select id="select-type">
+            <option value="⚽ Gol">Gol</option>
+            <option value="🟨 Amarilla">Amarilla</option>
+            <option value="🟥 Roja">Roja</option>
+        </select>
+        <button onclick="addEvent()">Añadir</button>
+        <button onclick="closeModal()" style="background:#666">Cerrar</button>
+    </div>
+
+    <script>
+        let teams = JSON.parse(localStorage.getItem('teams_v4')) || [];
+        let matches = JSON.parse(localStorage.getItem('matches_v4')) || [];
+        let lastAction = null; 
+        let currentMatchIdx = null;
+
+        function addTeam() {
+            const name = document.getElementById('team-name').value.trim();
+            if (name && teams.length < 16) {
+                document.getElementById('current-team-naming').innerText = `Jugadores de: ${name}`;
+                const container = document.getElementById('player-inputs');
+                container.innerHTML = '';
+                for(let i=1; i<=6; i++) container.innerHTML += `<input type="text" class="p-in" placeholder="Jugador ${i}">`;
+                document.getElementById('player-setup').classList.remove('hidden');
+                document.getElementById('team-input-area').classList.add('hidden');
+            }
+        }
+
+        function savePlayers() {
+            const name = document.getElementById('team-name').value.trim();
+            const playerInputs = document.querySelectorAll('.p-in');
+            let players = Array.from(playerInputs).map(inp => inp.value || "Anónimo");
+            teams.push({ name, players });
+            document.getElementById('team-name').value = '';
+            document.getElementById('player-setup').classList.add('hidden');
+            document.getElementById('team-input-area').classList.remove('hidden');
+            renderTeamList();
+            save();
+        }
+
+        function renderTeamList() {
+            const list = document.getElementById('team-list');
+            list.innerHTML = teams.map(t => `<li>${t.name}</li>`).join('');
+            if (teams.length === 16) document.getElementById('btn-draw').classList.remove('hidden');
+        }
+
+        function generateLeague() {
+            let temp = [...teams];
+            const n = temp.length;
+            matches = [];
+            for (let r = 0; r < n - 1; r++) {
+                for (let i = 0; i < n / 2; i++) {
+                    matches.push({
+                        home: temp[i].name, away: temp[n-1-i].name,
+                        scoreHome: 0, scoreAway: 0,
+                        played: false, jornada: r + 1, events: []
+                    });
+                }
+                temp.splice(1, 0, temp.pop());
+            }
+            save();
+            initApp();
+        }
+
+        function openEventModal(idx) {
+            currentMatchIdx = idx;
+            const m = matches[idx];
+            document.getElementById('select-team').innerHTML = `<option value="${m.home}">${m.home}</option><option value="${m.away}">${m.away}</option>`;
+            loadPlayersToSelect();
+            document.getElementById('event-modal').classList.remove('hidden');
+        }
+
+        function loadPlayersToSelect() {
+            const teamName = document.getElementById('select-team').value;
+            const teamData = teams.find(t => t.name === teamName);
+            document.getElementById('select-player').innerHTML = teamData.players.map(p => `<option value="${p}">${p}</option>`).join('');
+        }
+
+        function addEvent() {
+            const type = document.getElementById('select-type').value;
+            const player = document.getElementById('select-player').value;
+            const team = document.getElementById('select-team').value;
+            
+            // Guardar para deshacer
+            lastAction = { matchIdx: currentMatchIdx, eventIdx: matches[currentMatchIdx].events.length };
+            
+            matches[currentMatchIdx].events.push({ team, player, type });
+            if (type.includes("Gol")) {
+                if (team === matches[currentMatchIdx].home) matches[currentMatchIdx].scoreHome++;
+                else matches[currentMatchIdx].scoreAway++;
+            }
+            matches[currentMatchIdx].played = true;
+            save();
+            refreshUI();
+            closeModal();
+        }
+
+        function undoLastAction() {
+            if (!lastAction) return alert("No hay acciones para deshacer");
+            const m = matches[lastAction.matchIdx];
+            const event = m.events.pop();
+            if (event.type.includes("Gol")) {
+                if (event.team === m.home) m.scoreHome--;
+                else m.scoreAway--;
+            }
+            if (m.events.length === 0) m.played = false;
+            lastAction = null;
+            save();
+            refreshUI();
+        }
+
+        function refreshUI() {
+            renderMatches();
+            renderTable();
+            renderStats();
+        }
+
+        function renderStats() {
+            let pStats = {};
+            teams.forEach(t => t.players.forEach(p => pStats[p] = { team: t.name, g: 0, a: 0, r: 0 }));
+            
+            matches.forEach(m => m.events.forEach(e => {
+                if (e.type.includes("Gol")) pStats[e.player].g++;
+                if (e.type.includes("Amarilla")) pStats[e.player].a++;
+                if (e.type.includes("Roja")) pStats[e.player].r++;
+            }));
+
+            const scorers = Object.entries(pStats).filter(x => x[1].g > 0).sort((a,b) => b[1].g - a[1].g).slice(0, 10);
+            document.querySelector('#top-scorers tbody').innerHTML = scorers.map(([n, s]) => `<tr><td>${n}</td><td>${s.team}</td><td>${s.g}</td></tr>`).join('');
+
+            const cards = Object.entries(pStats).filter(x => x[1].a > 0 || x[1].r > 0).sort((a,b) => b[1].r - a[1].r || b[1].a - a[1].a).slice(0, 10);
+            document.querySelector('#top-cards tbody').innerHTML = cards.map(([n, s]) => `<tr><td>${n}</td><td>${s.a}</td><td>${s.r}</td></tr>`).join('');
+        }
+
+        function renderTable() {
+            let stats = {};
+            teams.forEach(t => stats[t.name] = { pj:0, pts:0, gf:0, gc:0 });
+            matches.forEach(m => {
+                if (m.played) {
+                    stats[m.home].pj++; stats[m.away].pj++;
+                    stats[m.home].gf += m.scoreHome; stats[m.home].gc += m.scoreAway;
+                    stats[m.away].gf += m.scoreAway; stats[m.away].gc += m.scoreHome;
+                    if (m.scoreHome > m.scoreAway) stats[m.home].pts += 3;
+                    else if (m.scoreHome < m.scoreAway) stats[m.away].pts += 3;
+                    else { stats[m.home].pts += 1; stats[m.away].pts += 1; }
+                }
+            });
+            const sorted = Object.entries(stats).sort((a,b) => b[1].pts - a[1].pts || (b[1].gf - b[1].gc) - (a[1].gf - a[1].gc));
+            document.querySelector('#league-table tbody').innerHTML = sorted.map(([n, s], i) => 
+                `<tr><td>${i+1}</td><td>${n}</td><td>${s.pj}</td><td>${s.pts}</td><td>${s.gf}</td><td>${s.gc}</td><td>${s.gf-s.gc}</td></tr>`).join('');
+        }
+
+        function renderMatches() {
+            const container = document.getElementById('matches-container');
+            container.innerHTML = "";
+            let currentJ = 0;
+            matches.forEach((m, i) => {
+                if (m.jornada !== currentJ) {
+                    currentJ = m.jornada;
+                    container.innerHTML += `<div style="background:#eee; padding:5px; font-weight:bold; margin-top:15px">Jornada ${currentJ}</div>`;
+                }
+                container.innerHTML += `
+                    <div class="match-card">
+                        <b>${m.home}</b> ${m.scoreHome} - ${m.scoreAway} <b>${m.away}</b>
+                        <button onclick="openEventModal(${i})">⚙️ Eventos</button>
+                        <div class="event-log">${m.events.map(e => `${e.type} ${e.player}`).join(' | ') || 'Sin eventos'}</div>
+                    </div>`;
+            });
+        }
+
+        function save() {
+            localStorage.setItem('teams_v4', JSON.stringify(teams));
+            localStorage.setItem('matches_v4', JSON.stringify(matches));
+        }
+
+        function initApp() {
+            if (teams.length > 0) renderTeamList();
+            if (matches.length > 0) {
+                document.getElementById('setup-section').classList.add('hidden');
+                document.querySelectorAll('.hidden').forEach(el => el.classList.remove('hidden'));
+                refreshUI();
+            }
+        }
+
+        function closeModal() { document.getElementById('event-modal').classList.add('hidden'); }
+        function resetData() { if (confirm("¿Borrar todo?")) { localStorage.clear(); location.reload(); } }
+        initApp();
+        if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
+// Añade el link al manifest en el <head> de tu HTML:
+// <link rel="manifest" href="manifest.json">
+    </script>
+</body>
+</html>
